@@ -92,6 +92,12 @@ python examples/with_runtime.py
 python -m pytest        # or: python tests/test_capgate.py
 ```
 
+## Docs
+
+- [Threat model](docs/threat-model.md) — what capgate assumes, defends, and leaves to the runtime.
+- [API reference](docs/api.md) — the full public surface.
+- [Contributing](CONTRIBUTING.md) — dev setup and scope.
+
 ## Status & limits
 
 - Early (0.1). The primitives and tests are solid; the API may still change.
