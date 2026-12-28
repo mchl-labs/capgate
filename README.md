@@ -1,0 +1,106 @@
+# capgate
+
+**The trusted-service layer for AI agents — the part your sandbox runtime doesn't cover.**
+
+Your sandbox *runtime* isolates the agent's own process and can proxy its direct
+network egress. It does **not** govern what your *trusted services* — build
+services, log collectors, package mirrors, model gateways, dashboards — do with
+input the agent supplies. That gap is the **confused deputy**, and in a December
+2026 Berkeley RDI audit of nine open-source agent sandboxes it was the single most
+common way out: trusted services accounted for 53 of 101 isolation breaks, more
+than the other four layers combined.¹
+
+`capgate` is that missing layer. It is small, dependency-free (Python standard
+library), OS-portable, and designed to sit **above** whatever runtime you already
+run.
+
+## Where it fits
+
+```
+            ┌─────────────────────────────────────────────┐
+ capgate →  │  policy · egress mediation · capability broker │   decides
+            ├─────────────────────────────────────────────┤
+ runtime →  │  sandbox-runtime / gVisor / Firecracker / E2B │   isolates
+            │  container · macOS Seatbelt · bubblewrap       │
+            └─────────────────────────────────────────────┘
+```
+
+The runtime answers *"can the agent's process touch the host?"*. capgate answers
+*"when a privileged service acts for the agent, does it stay within the agent's
+authority?"* — a question the runtime can't see, because the service runs outside
+the sandbox.
+
+## What it is not
+
+- **Not a sandbox runtime.** It runs nothing and isolates no process. Pair it with
+  one. It is complementary to [`@anthropic-ai/sandbox-runtime`](https://github.com/anthropic-experimental/sandbox-runtime),
+  not a replacement — that project does process isolation + an egress proxy well;
+  capgate adds the trusted-service / confused-deputy layer those tools leave to you.
+- **Not a prompt-injection filter.** It assumes the agent may misbehave for any
+  reason and contains the blast radius regardless.
+
+## Install
+
+```bash
+pip install -e .   # or copy the capgate/ package in; it has no dependencies
+```
+
+## Quickstart
+
+```python
+from capgate import Policy, dest, EgressGateway, EgressRequest, CapabilityBroker
+
+policy = Policy(
+    allowed_egress=frozenset({dest("storage.myorg.com")}),  # deny everything else
+    workspace="/srv/agent/workspace",
+)
+
+# 1. Vet egress before your runtime opens a connection for the agent.
+gw = EgressGateway(policy)
+gw.check(EgressRequest("dns", "evil.com")).allowed          # False (DNS route)
+gw.check(EgressRequest("https", "storage.myorg.com",
+                       redirect_to="evil.com")).allowed      # False (redirect hop)
+
+# 2. Route a trusted service's writes through the broker.
+svc = CapabilityBroker.from_policy(policy)
+svc.write("/srv/agent/workspace/out.txt", b"ok")            # allowed
+svc.write("/srv/agent/workspace/link/../../etc/cron.d/x", b"evil")  # PermissionError
+```
+
+## The three primitives
+
+| Primitive | Closes | How |
+|-----------|--------|-----|
+| `CapabilityBroker` | confused deputy | every service write is resolved through symlinks and must land inside the caller's workspace, and must not match a dangerous-write rule (`.git/hooks`, shell rc, `.mcp.json`, …) even inside it |
+| `EgressGateway` | missed-route exfiltration | every request, on every protocol and redirect hop, is reduced to the hosts it reaches and checked deny-by-default (complete mediation) |
+| `exfil_spec_holds` | intent/policy mismatch | a Layer-0 check that the allowlist matches what the operator actually meant |
+
+## Configurable denylists
+
+`DEFAULT_SENSITIVE_READ` and `DEFAULT_DANGEROUS_WRITE` are sensible presets. A
+`Policy` can **replace** them (pass a tuple) or **extend** them (`DEFAULT_... +
+(extra,)`). `write_deny` is enforced by the broker; `read_deny` is policy data you
+feed to your runtime's own read policy (capgate doesn't mediate reads — your runtime
+does).
+
+## Run the examples and tests
+
+```bash
+python examples/confused_deputy.py
+python examples/exfil_blocked.py
+python examples/with_runtime.py
+python -m pytest        # or: python tests/test_capgate.py
+```
+
+## Status & limits
+
+- Early (0.1). The primitives and tests are solid; the API may still change.
+- The broker mediates filesystem effects. A service that reaches other sandboxes
+  by network, or that holds non-filesystem authority, needs its own adapter —
+  contributions welcome.
+- `read_deny` is advisory data here; enforcing reads is the runtime's job.
+
+---
+
+¹ Ye, Lou, Wang, Shi, Song. *Breaking Agent Sandboxes, Layer by Layer.* Berkeley
+RDI, December 2026. https://blog.verina.io/agent-sandbox-layers/

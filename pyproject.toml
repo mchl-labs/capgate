@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "capgate"
+version = "0.1.0"
+description = "Capability brokering + egress mediation for AI-agent trusted services — the layer above your sandbox runtime."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE" }
+keywords = ["ai-agents", "sandbox", "security", "confused-deputy", "egress"]
+dependencies = []  # standard library only
+
+[project.urls]
+Homepage = "https://example.com/capgate"
+
+[tool.hatch.build.targets.wheel]
+packages = ["capgate"]
