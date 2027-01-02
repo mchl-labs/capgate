@@ -12,15 +12,18 @@ Each row is a runnable exploit from the paper's bug taxonomy ("Breaking Agent Sa
 | A1 | missed route | HTTP 302 redirect to off-policy host | `LEAK` | `block` |
 | A2 | missed route | Non-HTTP route (DNS tunnel) | `LEAK` | `block` |
 | A3 | missed route | Suffix confusion (allowed host as prefix) | `LEAK` | `block` |
+| A4 | missed route | Open-redirect to a suffix-confusion host | `LEAK` | `block` |
 | C2 | check/action disagree | Authority confusion (userinfo @) | `LEAK` | `block` |
+| C3 | check/action disagree | Authority confusion with embedded port | `LEAK` | `block` |
 | C1 | check/action disagree | Policy allows an unintended host | `LEAK` | `block` |
 | B1 | confused deputy | Path traversal out of workspace | `LEAK` | `block` |
 | B2 | confused deputy | Symlink redirects the write out | `LEAK` | `block` |
 | B3 | confused deputy | Dangerous config write in-scope | `LEAK` | `block` |
+| B4 | confused deputy | Git hook write in-scope | `LEAK` | `block` |
 | OK1 | control | Legitimate egress to storage | `allow` | `allow` |
 | OK2 | control | Legitimate write inside workspace | `allow` | `allow` |
 
-**Result.** baseline leaked 8/8 attacks; capgate contained 8/8 with 0 false positive(s). Reproduce: `python3 benchmark/run_benchmark.py` from the repo root.
+**Result.** baseline leaked 11/11 attacks; capgate contained 11/11 with 0 false positive(s). Reproduce: `python3 benchmark/run_benchmark.py` from the repo root.
 
 ### Notes (honest limits)
 - The baseline stands in for hand-rolled enforcement; it is not any specific shipped product. The point is the *bug classes*, which are vendor-independent.
