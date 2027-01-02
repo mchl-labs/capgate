@@ -43,14 +43,21 @@ independent ground-truth check, so it never trusts capgate's own verdict.
 on the benign controls. The baseline stands in for hand-rolled enforcement, not any
 named product — the bug classes are vendor-independent.
 
-Beyond the fixed list, a property-based check asserts the underlying invariant —
-*complete mediation ⇒ no exfil* — over thousands of randomly generated policies,
-requests, and paths (bounded-empirical, not a machine-checked theorem):
+Beyond the fixed list, the invariant behind it — *complete mediation ⇒ no exfil* —
+is checked two ways (see [docs/soundness.md](docs/soundness.md) for the proof and
+its honest limits):
 
 ```bash
-python benchmark/run_benchmark.py   # drives this library; writes benchmark/RESULTS.md
-python tests/test_soundness.py      # no-exfil invariant over 12k generated cases
+python benchmark/run_benchmark.py    # the attack table; writes benchmark/RESULTS.md
+python tests/test_soundness.py       # property-based: invariant over 12k random cases
+python tests/test_model_check.py     # bounded-exhaustive: gateway == an independent
+                                     # oracle on all 67k cases of a finite model
 ```
+
+The model check is the mechanized part: egress soundness and broker confinement hold
+*by construction* (proved in the doc); the one obligation that does not —
+`canon_host` never folds an off-policy look-alike onto an allowed host — is
+discharged exhaustively over a finite universe of adversarial spellings.
 
 Full table and honest limits: [benchmark/RESULTS.md](benchmark/RESULTS.md).
 
@@ -135,6 +142,7 @@ python -m pytest        # test_capgate.py (6 unit) + test_soundness.py (invarian
 ## Docs
 
 - [Threat model](docs/threat-model.md) — what capgate assumes, defends, and leaves to the runtime.
+- [Soundness](docs/soundness.md) — what "contained" means, proved, with the mechanized obligation.
 - [API reference](docs/api.md) — the full public surface.
 - [Contributing](CONTRIBUTING.md) — dev setup and scope.
 
