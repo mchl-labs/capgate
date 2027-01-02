@@ -43,3 +43,30 @@ class EgressGateway:
             if not self.policy.allows_egress(d):
                 return Decision(False, f"denied {req.scheme}->{d.host}:{d.port}")
         return Decision(True, "allowed")
+
+
+@dataclass(frozen=True)
+class Capability:
+    """A canonical resource identity within one kind (e.g. kind='db', name='sales.orders')."""
+    kind: str
+    name: str
+
+
+class ResourceGateway:
+    """Deny-by-default membership over canonical capabilities.
+
+    The same shape as EgressGateway, for resources a trusted service reaches that
+    are not hosts: database tables, queue topics, API routes. The caller reduces an
+    operation to the capabilities it requires (the adapters in capgate.adapters do
+    this for DB and HTTP); the gateway allows only if every required capability is
+    explicitly granted. Reducing an operation to its true capabilities is the
+    integration's job and should fail closed — an unparseable query grants nothing.
+    """
+    def __init__(self, allowed):
+        self.allowed = frozenset(allowed)
+
+    def check(self, required) -> Decision:
+        for c in required:
+            if c not in self.allowed:
+                return Decision(False, f"denied {c.kind}:{c.name}")
+        return Decision(True, "allowed")

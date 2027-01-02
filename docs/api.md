@@ -58,6 +58,23 @@ broker.write(path, data: bytes) -> None
 `scope` (confused deputy) or matches a `write_deny` rule (dangerous write). Call
 `resolve` to vet a path without writing.
 
+## Resource adapters
+
+```python
+Capability(kind: str, name: str)                      # a canonical resource identity
+ResourceGateway(allowed).check(required) -> Decision  # deny-default membership
+
+db_cap(database: str, table: str) -> Capability
+DbGateway(allowed).check(database, tables) -> Decision        # allowed: (db, table) pairs
+ApiGateway(allowed).check(host, method, path) -> Decision     # allowed: (host, method, prefix)
+```
+
+`DbGateway` denies if any requested table is outside the granted pairs (case-folded).
+`ApiGateway` canonicalizes the host, upper-cases the method, and **normalizes the
+path** (resolving `..`) before prefix-matching, so traversal cannot climb out of a
+granted prefix. Reducing a raw query or request to its capabilities is the caller's
+job and should fail closed. `Capability` + `ResourceGateway` are the generic base.
+
 ## Spec check
 
 ```python

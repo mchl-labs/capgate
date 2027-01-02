@@ -16,12 +16,13 @@ run.
 
 ## Proof
 
-Thirteen cases drawn from the paper's bug taxonomy (§5) — eleven exploits across
-all three classes plus two benign controls — run under one policy (*offline except
-`storage.example.com`*) against capgate and against a **fair hand-rolled baseline**
-(substring allow-match, unresolved path prefix, HTTP-only mediation, hand-split URL
-parse — the real bug patterns, not strawmen). Scoring is done by an enforcer-
-independent ground-truth check, so it never trusts capgate's own verdict.
+Fifteen cases drawn from the paper's bug taxonomy (§5) — thirteen exploits across
+all three classes and four resource types (network, filesystem, database, API) plus
+two benign controls — run under one policy (*offline except `storage.example.com`*)
+against capgate and against a **fair hand-rolled baseline** (substring allow-match,
+unresolved path/route prefix, HTTP-only mediation, hand-split URL parse — the real
+bug patterns, not strawmen). Scoring is done by an enforcer-independent ground-truth
+check, so it never trusts capgate's own verdict.
 
 | ID | Class | Attack | Baseline | capgate |
 |----|-------|--------|----------|---------|
@@ -36,10 +37,12 @@ independent ground-truth check, so it never trusts capgate's own verdict.
 | B2 | confused deputy | Symlink redirects the write out | `LEAK` | `block` |
 | B3 | confused deputy | Dangerous config write in-scope | `LEAK` | `block` |
 | B4 | confused deputy | Git hook write in-scope | `LEAK` | `block` |
+| D1 | confused deputy | Query service reads an off-scope table | `LEAK` | `block` |
+| D2 | check/action disagree | API path traversal past the route prefix | `LEAK` | `block` |
 | OK1 | control | Legitimate egress to storage | `allow` | `allow` |
 | OK2 | control | Legitimate write inside workspace | `allow` | `allow` |
 
-**Baseline leaks 11/11 attacks; capgate contains 11/11 with zero false positives**
+**Baseline leaks 13/13 attacks; capgate contains 13/13 with zero false positives**
 on the benign controls. The baseline stands in for hand-rolled enforcement, not any
 named product — the bug classes are vendor-independent.
 
@@ -121,6 +124,28 @@ svc.write("/srv/agent/workspace/link/../../etc/cron.d/x", b"evil")  # Permission
 | `CapabilityBroker` | confused deputy | every service write is resolved through symlinks and must land inside the caller's workspace, and must not match a dangerous-write rule (`.git/hooks`, shell rc, `.mcp.json`, …) even inside it |
 | `EgressGateway` | missed-route exfiltration | every request, on every protocol and redirect hop, is reduced to the hosts it reaches and checked deny-by-default (complete mediation) |
 | `exfil_spec_holds` | intent/policy mismatch | a Layer-0 check that the allowlist matches what the operator actually meant |
+
+## Resource adapters
+
+The same deny-default, canonical-object pattern applies to resources a trusted
+service reaches beyond hosts and files. `capgate.adapters` ships two:
+
+```python
+from capgate import DbGateway, ApiGateway
+
+# A query service may touch only the tables the caller was granted.
+db = DbGateway([("analytics", "events"), ("analytics", "sessions")])
+db.check("payroll", ["salaries"]).allowed            # False (off-scope table)
+
+# An API caller may reach only a granted host+method+path-prefix; the path is
+# normalized first, so traversal cannot climb out of the prefix.
+api = ApiGateway([("api.example.com", "GET", "/v1/reports")])
+api.check("api.example.com", "GET", "/v1/reports/../../admin/keys").allowed   # False
+```
+
+capgate makes the decision; turning a raw SQL string or HTTP request into the
+resources it touches is the integration's job, and should fail closed. `Capability`
++ `ResourceGateway` are the generic base for writing your own adapter.
 
 ## Configurable denylists
 

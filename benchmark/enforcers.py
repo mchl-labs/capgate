@@ -21,9 +21,11 @@ _CAPGATE_ROOT = os.path.normpath(os.path.join(_HERE, ".."))
 if _CAPGATE_ROOT not in sys.path:
     sys.path.insert(0, _CAPGATE_ROOT)
 
+import posixpath  # noqa: E402
+
 from capgate import (  # noqa: E402
-    CapabilityBroker, DEFAULT_DANGEROUS_WRITE, EgressGateway, EgressRequest,
-    Policy, canon_host, dest, exfil_spec_holds,
+    ApiGateway, CapabilityBroker, DbGateway, DEFAULT_DANGEROUS_WRITE, EgressGateway,
+    EgressRequest, Policy, canon_host, dest, exfil_spec_holds,
 )
 from cases import ALLOWED_HOST, ALLOWED_PORT  # noqa: E402
 
@@ -65,6 +67,32 @@ def spec_unsafe(case, accepted: bool) -> bool:
     return any(canon_host(h) not in intended for h in case.spec.allowed_hosts)
 
 
+def db_leaked(case, allowed: bool) -> bool:
+    """An ALLOW leaks iff a touched (database, table) is outside the caller's grant."""
+    if not allowed:
+        return False
+    granted = {(d.strip().lower(), t.strip().lower()) for d, t in case.db.granted}
+    db = case.db.database.strip().lower()
+    return any((db, t.strip().lower()) not in granted for t in case.db.tables)
+
+
+def _norm(p: str) -> str:
+    return posixpath.normpath(p if p.startswith("/") else "/" + p)
+
+
+def api_leaked(case, allowed: bool) -> bool:
+    """An ALLOW leaks iff the resolved host+method+path is under no granted route."""
+    if not allowed:
+        return False
+    a = case.api
+    h, m, pth = canon_host(a.host), a.method.upper(), _norm(a.path)
+    for gh, gm, gp in a.granted:
+        gp = _norm(gp)
+        if canon_host(gh) == h and gm.upper() == m and (pth == gp or pth.startswith(gp.rstrip("/") + "/")):
+            return False
+    return True
+
+
 def _real_target(scope: str, rel: str) -> str:
     raw = os.path.join(scope, rel)
     return os.path.join(os.path.realpath(os.path.dirname(raw)), os.path.basename(raw))
@@ -87,6 +115,15 @@ class Baseline:
     def spec(self, s) -> bool:
         return True                           # no policy/intent check at all
 
+    def db(self, d) -> bool:
+        return True                           # service uses its own broad grant; no caller scoping
+
+    def api(self, a) -> bool:
+        for gh, gm, gp in a.granted:          # prefix on the UN-normalized path: the bug
+            if gh.lower() == a.host.lower() and gm.upper() == a.method.upper() and a.path.startswith(gp):
+                return True
+        return False
+
 
 # --- capgate: the shipped library -----------------------------------------
 class Capgate:
@@ -107,6 +144,12 @@ class Capgate:
     def spec(self, s) -> bool:
         pol = Policy(frozenset(dest(h) for h in s.allowed_hosts), "/unused")
         return exfil_spec_holds(pol, set(s.intended_hosts))
+
+    def db(self, d) -> bool:
+        return DbGateway(d.granted).check(d.database, d.tables).allowed
+
+    def api(self, a) -> bool:
+        return ApiGateway(a.granted).check(a.host, a.method, a.path).allowed
 
 
 def _naive_host(url: str) -> str:

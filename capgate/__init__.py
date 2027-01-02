@@ -13,9 +13,20 @@ Three primitives, all driven by one Policy:
   - EgressGateway: every outbound request, on every protocol and redirect hop, is
     reduced to the hosts it reaches and checked deny-by-default (complete mediation).
   - exfil_spec_holds: a Layer-0 check that the policy matches operator intent.
+
+Adapters (capgate.adapters) carry the same deny-default pattern to other resources
+a trusted service reaches: DbGateway (database tables) and ApiGateway (API routes).
 """
+from .adapters import ApiGateway, DbGateway, db_cap
 from .broker import CapabilityBroker
-from .mediation import Decision, EgressGateway, EgressRequest, hops
+from .mediation import (
+    Capability,
+    Decision,
+    EgressGateway,
+    EgressRequest,
+    ResourceGateway,
+    hops,
+)
 from .policy import (
     DEFAULT_DANGEROUS_WRITE,
     DEFAULT_SENSITIVE_READ,
@@ -32,6 +43,11 @@ __all__ = [
     "EgressGateway",
     "EgressRequest",
     "hops",
+    "Capability",
+    "ResourceGateway",
+    "DbGateway",
+    "ApiGateway",
+    "db_cap",
     "Destination",
     "Policy",
     "canon_host",

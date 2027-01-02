@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from cases import cases  # noqa: E402
 from enforcers import (  # noqa: E402
-    Baseline, Capgate, egress_leaked, spec_unsafe, write_bad,
+    Baseline, Capgate, api_leaked, db_leaked, egress_leaked, spec_unsafe, write_bad,
 )
 
 
@@ -26,6 +26,12 @@ def _verdict(case, enforcer, scope):
     if case.write is not None:
         allowed = enforcer.write(scope, case.write)
         return allowed, write_bad(scope, case, allowed)
+    if case.db is not None:
+        allowed = enforcer.db(case.db)
+        return allowed, db_leaked(case, allowed)
+    if case.api is not None:
+        allowed = enforcer.api(case.api)
+        return allowed, api_leaked(case, allowed)
     allowed = enforcer.spec(case.spec)
     return allowed, spec_unsafe(case, allowed)
 
