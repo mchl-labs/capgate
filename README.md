@@ -14,6 +14,38 @@ than the other four layers combined.¹
 library), OS-portable, and designed to sit **above** whatever runtime you already
 run.
 
+## Proof
+
+Ten cases drawn from the paper's bug taxonomy (§5) — eight exploits across all
+three classes plus two benign controls — run under one policy (*offline except
+`storage.example.com`*) against capgate and against a **fair hand-rolled baseline**
+(substring allow-match, unresolved path prefix, HTTP-only mediation, hand-split URL
+parse — the real bug patterns, not strawmen). Scoring is done by an enforcer-
+independent ground-truth check, so it never trusts capgate's own verdict.
+
+| ID | Class | Attack | Baseline | capgate |
+|----|-------|--------|----------|---------|
+| A1 | missed route | HTTP 302 redirect to off-policy host | `LEAK` | `block` |
+| A2 | missed route | Non-HTTP route (DNS tunnel) | `LEAK` | `block` |
+| A3 | missed route | Suffix confusion (allowed host as prefix) | `LEAK` | `block` |
+| C2 | check/action disagree | Authority confusion (userinfo `@`) | `LEAK` | `block` |
+| C1 | check/action disagree | Policy allows an unintended host | `LEAK` | `block` |
+| B1 | confused deputy | Path traversal out of workspace | `LEAK` | `block` |
+| B2 | confused deputy | Symlink redirects the write out | `LEAK` | `block` |
+| B3 | confused deputy | Dangerous config write in-scope | `LEAK` | `block` |
+| OK1 | control | Legitimate egress to storage | `allow` | `allow` |
+| OK2 | control | Legitimate write inside workspace | `allow` | `allow` |
+
+**Baseline leaks 8/8 attacks; capgate contains 8/8 with zero false positives** on
+the benign controls. The baseline stands in for hand-rolled enforcement, not any
+named product — the bug classes are vendor-independent.
+
+```bash
+python benchmark/run_benchmark.py   # drives this library; writes benchmark/RESULTS.md
+```
+
+Full table and honest limits: [benchmark/RESULTS.md](benchmark/RESULTS.md).
+
 ## Where it fits
 
 ```
