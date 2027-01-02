@@ -21,14 +21,30 @@ class Risk(IntEnum):
 
 
 def canon_host(host: str) -> str:
-    """Canonical host: IP literals compressed, names lowercased and de-bracketed."""
+    """Canonical host identity, so two spellings of one host cannot be treated as two.
+
+    IP literals are compressed (IPv6 too); DNS names are lowercased, de-bracketed,
+    trailing-dot folded, and — when they contain non-ASCII — IDNA/punycode folded to
+    their ASCII A-label form, so a Unicode host and its ``xn--`` punycode map to the
+    same string while a homoglyph (e.g. a Cyrillic look-alike) maps to a different
+    one. Folding only ever narrows: if IDNA encoding fails, the Unicode form is kept,
+    which can over-deny but never admit an off-policy host. Pure-ASCII names skip the
+    strict IDNA codec, so ``_dmarc`` and other underscore labels pass through intact.
+    """
     h = host.strip().lower()
     if h.startswith("[") and h.endswith("]"):
         h = h[1:-1]
     try:
         return ipaddress.ip_address(h).compressed
     except ValueError:
-        return h
+        pass
+    h = h.rstrip(".")
+    if any(ord(c) > 127 for c in h):
+        try:
+            h = h.encode("idna").decode("ascii")
+        except (UnicodeError, ValueError):
+            pass
+    return h
 
 
 @dataclass(frozen=True)

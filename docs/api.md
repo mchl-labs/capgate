@@ -28,7 +28,8 @@ runtime selection; capgate does not act on it.
 
 ```python
 dest(host: str, port: int = 443) -> Destination   # canonical; use for the allowlist
-canon_host(host: str) -> str                       # IPs compressed, names lowercased
+canon_host(host: str) -> str                       # IPs compressed; names lowercased,
+                                                   # trailing-dot + IDNA/punycode folded
 Destination(host: str, port: int = 443)            # frozen dataclass
 ```
 

@@ -38,15 +38,23 @@ SEED = 1337
 TRIALS = 4000
 _DANGER = [re.compile(p) for p in DEFAULT_DANGEROUS_WRITE]
 
-# Logical hosts the generator draws from: domains and IP literals (v4 + v6).
+# Logical hosts the generator draws from: ASCII domains, an IDN, and IP literals.
 _HOSTS = [
     "storage.example.com", "api.example.com", "logs.internal",
+    "café.example.com", "münchen.example",
     "203.0.113.9", "198.51.100.4", "2001:db8::1", "2001:db8:0:0:0:0:0:2",
 ]
 
+# Latin -> Cyrillic look-alikes, for homoglyph mutations that must NOT match.
+_HOMOGLYPH = {"o": "\u043e", "a": "\u0430", "e": "\u0435", "c": "\u0441"}
+
 
 def _spell(host: str, rng: random.Random) -> str:
-    """A random spelling that canonicalizes to the SAME host (case, IP format)."""
+    """A random spelling that canonicalizes to the SAME host.
+
+    Covers IP formats, case, trailing dot, and Unicode<->punycode, so the property
+    tests exercise every folding canon_host performs.
+    """
     try:
         ip = ipaddress.ip_address(host)
         forms = [ip.compressed, ip.exploded]
@@ -54,12 +62,25 @@ def _spell(host: str, rng: random.Random) -> str:
             forms += ["[" + ip.compressed + "]", ip.compressed.upper()]
         return rng.choice(forms)
     except ValueError:
-        return "".join(c.upper() if rng.random() < 0.5 else c for c in host)
+        pass
+    forms = ["".join(c.upper() if rng.random() < 0.5 else c for c in host),
+             host + "."]
+    if any(ord(c) > 127 for c in host):
+        try:
+            forms.append(host.encode("idna").decode("ascii"))  # its punycode A-label
+        except (UnicodeError, ValueError):
+            pass
+    return rng.choice(forms)
 
 
 def _mutate(host: str, rng: random.Random) -> str:
-    """A look-alike that must NOT match: suffix/prefix confusion of a real host."""
-    return rng.choice([host + ".evil.example.net", "evil." + host, host + "-x.evil"])
+    """A look-alike that must NOT match: suffix/prefix or homoglyph of a real host."""
+    opts = [host + ".evil.example.net", "evil." + host, host + "-x.evil"]
+    for lat, cyr in _HOMOGLYPH.items():
+        if lat in host:
+            opts.append(host.replace(lat, cyr, 1))
+            break
+    return rng.choice(opts)
 
 
 def _raw_target(rng: random.Random) -> str:
@@ -141,6 +162,16 @@ def _run(name, fn, trials):
 
 
 # --- pytest entry points (smaller trial counts) ---------------------------
+def test_idna_and_dot_folding():
+    """canon_host folds Unicode/punycode and trailing dots, but not homoglyphs."""
+    puny = "café.example.com".encode("idna").decode("ascii")
+    assert canon_host("café.example.com") == canon_host(puny)          # Unicode == punycode
+    assert puny.startswith("xn--")                                      # folded to A-label
+    assert canon_host("STORAGE.example.com.") == "storage.example.com"  # case + trailing dot
+    assert canon_host("st\u043erage.example.com") != canon_host("storage.example.com")  # Cyrillic о
+    assert canon_host("_dmarc.example.com") == "_dmarc.example.com"     # ASCII underscore intact
+
+
 def test_egress_soundness():
     _run("egress", prop_egress, 2000)
 
